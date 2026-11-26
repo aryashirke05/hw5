@@ -18,7 +18,7 @@ void SeafloorSurvey::recordDebris(Location location)
     std::vector<int>& robotDebris = debrisLocations[location.robot];
 
     // Make sure the same debris isn't accounted for again.
-    if (robotDebris.empty() && robotDebris.back() != location.segment)
+    if (robotDebris.empty() || robotDebris.back() != location.segment)
     {
       // Finding debris occur in increasing order
       if (robotDebris.empty() || robotDebris.back() < location.segment)
@@ -52,9 +52,9 @@ int SeafloorSurvey::getSignalStrength(Location location) const
   for (int robot = firstRobot; robot <= lastRobot; ++robot)
   {
     // Find debris segments in range
-    if (robot < static_cast<int>(debrisLocation.size()))
+    if (robot < static_cast<int>(debrisLocations.size()))
     {
-      const std::vector<int>& debris = debrisLocation[robot];
+      const std::vector<int>& debris = debrisLocations[robot];
       std::vector<int>::const_iterator first = std::lower_bound(
         debris.begin(), debris.end(), minSegment);
       std::vector<int>::const_iterator last = std::upper_bound(

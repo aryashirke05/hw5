@@ -29,6 +29,11 @@ struct CompareRobotPriority
     {
       return a.signal < b.signal;
     }
+    // If both signals are positive, follow the robot that covered the largest distance.
+    if (a.signal > 0 && a.pos != b.pos)
+    {
+      return a.pos < b.pos;
+    }
 
     // If signals are eqaul, use the less distance-traveled robot
     if (a.pos != b.pos)
@@ -49,6 +54,7 @@ SearchResult Search::findShipwreck()
 {
   /* TOY APPROACH - Depth First Search - (CHANGE OR REPLACE) */
   int numRobots = mothership.getRobotCount();
+  seafloorSurvey.setRobotCount(numRobots);
   const std::vector<Location> &abysses = mothership.getAbysses();
 
   // Store max distance of robot
@@ -110,51 +116,78 @@ SearchResult Search::findShipwreck()
         {
           mothership.switchToRobot(robot);
         }
-
-        int safeDistance = maxDistance[robot] - pos;
-        int driveDistance = min(MAX_SEGMENTS_PER_DRIVE, safeDistance);
-        DriveResult result = mothership.driveActiveRobot(driveDistance);
-
-        if(result.reason == DriveStopReason::ShipwreckFound)
+        bool foundDebris = false;
+        bool robotFinished = false;
+        int newPosition = pos;
+        int driveCount = 0;
+        
+        while (driveCount <5 && !foundDebris && !robotFinished)
         {
-          return SearchResult{
-            true, Location{robot, mothership.getRobotPosition(robot)
+          int safeDistance = maxDistance[robot] - newPosition;
+          int driveDistance = min(MAX_SEGMENTS_PER_DRIVE, safeDistance);
+          if (driveDistance <= 0)
+          {
+            robotFinished = true;
+          }
+          else
+          {
+            DriveResult result = mothership.driveActiveRobot(driveDistance);
+            ++driveCount;
+            if(result.reason == DriveStopReason::ShipwreckFound)
+            {
+              return SearchResult{
+                true, Location{robot, mothership.getRobotPosition(robot)
+                }
+              };
             }
-          };
+            foundDebris = (result.reason == DriveStopReason::DebrisFound);
+            if (foundDebris)
+            {
+              Location debrisLocation{
+                robot, mothership.getRobotPosition(robot)
+              };
+              seafloorSurvey.recordDebris(debrisLocation);
+            }
+            newPosition = mothership.getRobotPosition(robot);
+            if (newPosition == pos || newPosition >= maxDistance[robot])
+            {
+              robotFinished = true;
+            }
+            pos = newPosition;
+          }
         }
-        bool foundDebris = result.reason == DriveStopReason::DebrisFound;
-
-        // Keep track of newly found debris
-        if (foundDebris)
-        {
-          Location debrisLocation{
-            robot, mothership.getRobotPosition(robot)
-          };
-          seafloorSurvey.recordDebris(debrisLocation);
-        }
-        int newPosition = mothership.getRobotPosition(robot);
-
-        if (newPosition == pos || newPosition >= maxDistance[robot])
+        
+        if (robotFinished)
         {
           finished[robot] = true;
           ++versions[robot];
         }
-        else
-        {
-          // Update priority queue when debris is located
-          if (foundDebris)
-          {
-            int firstRobot = max(0, robot - 1);
-            int lastRobot = min(numRobots - 1, robot + 1);
 
-            for (int r = firstRobot; r <= lastRobot; ++r)
+        // Update priority queue when debris is located
+        if (foundDebris)
+        {
+          int updatedRobots[3];
+          int updatedCount = 0;
+          for (int offset = -1; offset <= 1; ++offset)
+          {
+            int r = (robot + offset + numRobots) % numRobots;
+            bool alreadyUpdated = false;
+            for(int i = 0; i < updatedCount; ++i)
             {
+              if(updatedRobots[i] == r)
+              {
+                alreadyUpdated = true;
+              }
+            }
+            if(!alreadyUpdated)
+            {
+              updatedRobots[updatedCount] = r;
+              ++updatedCount;
               if(!finished[r])
               {
                 ++versions[r];
                 int rPosition = mothership.getRobotPosition(r);
                 RobotPriority updated;
-
                 updated.robot = r;
                 updated.pos = rPosition;
                 updated.signal = seafloorSurvey.getSignalStrength(
@@ -162,21 +195,21 @@ SearchResult Search::findShipwreck()
                 updated.version = versions[r];
                 robotQueue.push(updated);
               }
-            }
+            } 
           }
-          else
-          {
-            // Update the robot if no debris found.
-            ++versions[robot];
-            RobotPriority updated;
-            updated.robot = robot;
-            updated.pos = newPosition;
-            updated.signal = seafloorSurvey.getSignalStrength(
-              Location{robot, newPosition});
-            updated.version = versions[robot];
+        }
+        else if (!robotFinished)
+        {
+          // Update the robot if no debris found.
+          ++versions[robot];
+          RobotPriority updated;
+          updated.robot = robot;
+          updated.pos = newPosition;
+          updated.signal = seafloorSurvey.getSignalStrength(
+            Location{robot, newPosition});
+          updated.version = versions[robot];
 
-            robotQueue.push(updated);
-          }
+          robotQueue.push(updated);
         }
       }
       else

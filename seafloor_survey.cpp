@@ -6,6 +6,11 @@
 #include <algorithm>
 #include <vector>
 
+void SeafloorSurvey::setRobotCount(int count)
+{
+  robotCount = count;
+  debrisLocations.resize(count);
+}
 void SeafloorSurvey::recordDebris(Location location)
 {
   if (location.robot >= 0){
@@ -42,26 +47,24 @@ int SeafloorSurvey::getSignalStrength(Location location) const
 {
   int signal = 0;
   // Check the robot and its adjacent neighbors
-  int firstRobot = std::max(0, location.robot - 1);
-  int lastRobot = location.robot + 1;
+  int firstRobot = (location.robot - 1 + robotCount) % robotCount;
+  int middleRobot = location.robot;
+  int lastRobot = (location.robot + 1) % robotCount;
 
   // Calculate segment range
   int minSegment = std::max(0, location.segment - SIGNAL_RANGE);
   int maxSegment = location.segment + SIGNAL_RANGE;
 
-  for (int robot = firstRobot; robot <= lastRobot; ++robot)
+  int robots[3] = {firstRobot, middleRobot, lastRobot};
+
+  for (int i = 0; i < 3; ++i)
   {
     // Find debris segments in range
-    if (robot < static_cast<int>(debrisLocations.size()))
-    {
-      const std::vector<int>& debris = debrisLocations[robot];
-      std::vector<int>::const_iterator first = std::lower_bound(
-        debris.begin(), debris.end(), minSegment);
-      std::vector<int>::const_iterator last = std::upper_bound(
-        debris.begin(), debris.end(), maxSegment);
-      
-        signal += static_cast<int>(last - first);
-    }
+    int robot = robots[i];
+    const std::vector<int>& debris = debrisLocations[robot];
+    std::vector<int>::const_iterator first = std::lower_bound(debris.begin(), debris.end(), minSegment);
+    std::vector<int>::const_iterator last = std::upper_bound(debris.begin(), debris.end(), maxSegment);
+    signal += static_cast<int>(last - first);
   }
   return signal;
 }

@@ -46,7 +46,7 @@ int SeafloorSurvey::getSignalStrength(Location location) const
   int lastRobot = location.robot + 1;
 
   // Calculate segment range
-  int minSegment = std::max(0, location.segment = SIGNAL_RANGE);
+  int minSegment = std::max(0, location.segment - SIGNAL_RANGE);
   int maxSegment = location.segment + SIGNAL_RANGE;
 
   for (int robot = firstRobot; robot <= lastRobot; ++robot)
